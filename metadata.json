@@ -1,0 +1,8 @@
+{
+  "name": "BINEY WILSON CONSULT",
+  "description": "Multidisciplinary creative and visual arts consultancy specialising in large-scale sculptural works, monumental public art, architectural murals, and bespoke artistic installations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
