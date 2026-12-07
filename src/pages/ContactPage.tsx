@@ -21,6 +21,7 @@ export function ContactPage() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const [fallbackMailto, setFallbackMailto] = useState<string | null>(null);
 
   const socialLinks = [
     company?.linkedin_url ? { label: 'LinkedIn', url: company.linkedin_url } : null,
@@ -31,9 +32,31 @@ export function ContactPage() {
 
   const mapQuery = company?.map_embed_query?.trim();
 
+  const buildMailtoHref = () => {
+    const emails = (company?.email || 'yawnkunim@ymail.com | alornyobright28@gmail.com')
+      .split('|')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const primary = emails[0] || 'yawnkunim@ymail.com';
+    const cc = emails.slice(1).join(',');
+    const bodyLines = [
+      `Name: ${name}`,
+      `Email: ${email}`,
+      organization ? `Organisation: ${organization}` : null,
+      '',
+      message,
+    ].filter((line): line is string => line !== null);
+    const params = new URLSearchParams();
+    if (cc) params.set('cc', cc);
+    params.set('subject', `[BINEY WILSON CONSULT] ${subject}`);
+    params.set('body', bodyLines.join('\n'));
+    return `mailto:${primary}?${params.toString()}`;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setFallbackMailto(null);
     if (!name || !email || !subject || !message) {
       setError('Please complete your name, email, subject, and message.');
       return;
@@ -42,9 +65,16 @@ export function ContactPage() {
     try {
       const res = await fetch('/api/contact', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ name, email, organization, subject, message }),
       });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        const href = buildMailtoHref();
+        setFallbackMailto(href);
+        setSent(true);
+        return;
+      }
       const json = await res.json();
       if (!res.ok || !json.success) {
         throw new Error(json.error || 'Unable to send message.');
@@ -56,7 +86,13 @@ export function ContactPage() {
       setSubject('');
       setMessage('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to send message.');
+      if (err instanceof TypeError) {
+        const href = buildMailtoHref();
+        setFallbackMailto(href);
+        setSent(true);
+      } else {
+        setError(err instanceof Error ? err.message : 'Unable to send message.');
+      }
     } finally {
       setSending(false);
     }
@@ -194,9 +230,26 @@ export function ContactPage() {
             </div>
 
             {sent && (
-              <div className="p-4 bg-white border border-[#1B4D38]/40 flex items-center gap-3 text-sm text-[#171717]">
-                <CheckCircle2 className="w-5 h-5 text-[#1B4D38] shrink-0" />
-                <span>Your message has been logged in our consultancy inbox. We will respond shortly.</span>
+              <div className="p-4 bg-white border border-[#1B4D38]/40 space-y-3 text-sm text-[#171717]">
+                <div className="flex items-start gap-3">
+                  <CheckCircle2 className="w-5 h-5 text-[#1B4D38] shrink-0 mt-0.5" />
+                  <span>
+                    {fallbackMailto
+                      ? 'Your message has been prepared for direct email delivery to our studio inbox.'
+                      : 'Your message has been logged in our consultancy inbox. We will respond shortly.'}
+                  </span>
+                </div>
+                {fallbackMailto && (
+                  <div className="pl-8">
+                    <a
+                      href={fallbackMailto}
+                      className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.12em] bg-[#1B4D38] text-[#F5F3EF] hover:bg-[#133828] transition-colors"
+                    >
+                      Open Pre-Filled Email Draft
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+                )}
               </div>
             )}
 

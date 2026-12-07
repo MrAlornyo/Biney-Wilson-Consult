@@ -22,11 +22,28 @@ export function SiteProvider({ children }: { children: React.ReactNode }) {
   const refresh = useCallback(async () => {
     try {
       setError(null);
-      const res = await fetch('/api/bootstrap');
-      if (!res.ok) {
-        throw new Error(`Unable to load site content (${res.status}).`);
+      let payload: BootstrapPayload | null = null;
+
+      try {
+        const res = await fetch('/api/bootstrap', { headers: { Accept: 'application/json' } });
+        const contentType = res.headers.get('content-type') || '';
+        if (res.ok && contentType.includes('application/json')) {
+          payload = (await res.json()) as BootstrapPayload;
+        }
+      } catch {
+        // Ignore API connectivity error and fall back to static bootstrap snapshot
       }
-      const payload = (await res.json()) as BootstrapPayload;
+
+      if (!payload) {
+        const staticRes = await fetch('/data/bootstrap.json', {
+          headers: { Accept: 'application/json' },
+        });
+        if (!staticRes.ok) {
+          throw new Error(`Unable to load site content (${staticRes.status}).`);
+        }
+        payload = (await staticRes.json()) as BootstrapPayload;
+      }
+
       setData(payload);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to connect to the server.');

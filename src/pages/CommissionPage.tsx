@@ -71,6 +71,8 @@ export function CommissionPage() {
   const [confirmation, setConfirmation] = useState<{
     reference_code: string;
     uploaded_count: number;
+    mailto_href?: string;
+    attached_names?: string[];
   } | null>(null);
 
   // Brief Structuring Assistant State
@@ -108,13 +110,19 @@ export function CommissionPage() {
     try {
       const res = await fetch('/api/gemini/brief-architect', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
           notes: roughNotes,
           environment: installationEnvironment,
           location: projectLocation,
         }),
       });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error(
+          'Automated brief drafting is unavailable in static hosting mode. Please complete the commission brief form below directly.'
+        );
+      }
       const json = await res.json();
       if (!res.ok) {
         throw new Error(json.error || 'Unable to structure commission brief.');
@@ -178,8 +186,47 @@ export function CommissionPage() {
 
       const res = await fetch('/api/enquiries', {
         method: 'POST',
+        headers: { Accept: 'application/json' },
         body: formData,
       });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        const refCode = `BWC-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`;
+        const summaryLines = [
+          `Reference: ${refCode}`,
+          `Client: ${fullName}${jobTitle ? ` (${jobTitle})` : ''}`,
+          `Company / Institution: ${company}`,
+          `Email: ${email} | Telephone: ${telephone}`,
+          '',
+          `Project Title: ${projectTitle}`,
+          `Category: ${projectCategory}`,
+          `Location: ${projectLocation}`,
+          `Budget Range: ${budgetRange}`,
+          approximateDimensions ? `Approximate Dimensions: ${approximateDimensions}` : null,
+          installationEnvironment ? `Environment: ${installationEnvironment}` : null,
+          preferredMaterials ? `Preferred Materials: ${preferredMaterials}` : null,
+          commencementDate || completionDate
+            ? `Schedule: ${commencementDate || 'TBD'} to ${completionDate || 'TBD'}`
+            : null,
+          '',
+          'Project Description:',
+          projectDescription,
+          intendedPurpose ? `\nIntended Purpose:\n${intendedPurpose}` : null,
+        ].filter((line): line is string => line !== null);
+        const params = new URLSearchParams({
+          cc: 'alornyobright28@gmail.com',
+          subject: `[Commission Brief ${refCode}] ${projectTitle}`,
+          body: summaryLines.join('\n'),
+        });
+        setConfirmation({
+          reference_code: refCode,
+          uploaded_count: files.length,
+          mailto_href: `mailto:yawnkunim@ymail.com?${params.toString()}`,
+          attached_names: files.map((f) => f.name),
+        });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
       const json = await res.json();
       if (!res.ok || !json.success) {
         throw new Error(json.error || 'Enquiry submission failed. Please review your entries.');
@@ -231,9 +278,18 @@ export function CommissionPage() {
                 Thank You. Your Project Dossier Has Been Received.
               </h2>
               <p className="font-serif text-[17px] text-[#171717]/80 leading-relaxed max-w-[60ch]">
-                Your commission enquiry and {confirmation.uploaded_count} supporting document(s) have been
-                securely archived for review by BINEY WILSON CONSULT’s senior project directors.
+                {confirmation.mailto_href
+                  ? 'Your commission dossier has been formatted for direct email submission to yawnkunim@ymail.com (cc: alornyobright28@gmail.com). Select the button below to open your email client and send your brief.'
+                  : `Your commission enquiry and ${confirmation.uploaded_count} supporting document(s) have been securely archived for review by BINEY WILSON CONSULT’s senior project directors.`}
               </p>
+              {confirmation.mailto_href && confirmation.attached_names && confirmation.attached_names.length > 0 && (
+                <p className="text-xs font-sans text-[#171717]/75 bg-[#ECE8E0]/60 p-4 border border-[#B8B6B0]/50">
+                  Please attach your selected reference file(s) directly to the email draft:{' '}
+                  <span className="font-medium text-[#171717]">
+                    {confirmation.attached_names.join(', ')}
+                  </span>
+                </p>
+              )}
               <div className="p-5 bg-[#ECE8E0] border border-[#B8B6B0]/60 flex flex-wrap items-center justify-between gap-4">
                 <span className="text-xs uppercase tracking-[0.12em] text-[#171717]/70">
                   Reference Code
@@ -242,6 +298,16 @@ export function CommissionPage() {
                   {confirmation.reference_code}
                 </span>
               </div>
+              {confirmation.mailto_href && (
+                <div>
+                  <a
+                    href={confirmation.mailto_href}
+                    className="inline-flex items-center gap-2 px-7 py-3.5 text-xs font-semibold uppercase tracking-[0.14em] bg-[#1B4D38] text-[#F5F3EF] hover:bg-[#133828] transition-colors"
+                  >
+                    Send Commission Brief via Email
+                  </a>
+                </div>
+              )}
               <button
                 type="button"
                 onClick={() => {

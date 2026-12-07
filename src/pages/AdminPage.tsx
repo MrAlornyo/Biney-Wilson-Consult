@@ -108,12 +108,27 @@ export function AdminPage() {
     [adminToken]
   );
 
+  const [staticHostingMode, setStaticHostingMode] = useState(false);
+
   const fetchAuthStatus = useCallback(async () => {
-    const res = await fetch('/api/admin/auth/status', {
-      headers: adminToken ? { Authorization: `Bearer ${adminToken}` } : {},
-    });
-    const json = await res.json();
-    setAuthStatus(json);
+    try {
+      const res = await fetch('/api/admin/auth/status', {
+        headers: {
+          Accept: 'application/json',
+          ...(adminToken ? { Authorization: `Bearer ${adminToken}` } : {}),
+        },
+      });
+      const contentType = res.headers.get('content-type') || '';
+      if (!res.ok || !contentType.includes('application/json')) {
+        setStaticHostingMode(true);
+        return;
+      }
+      const json = await res.json();
+      setStaticHostingMode(false);
+      setAuthStatus(json);
+    } catch {
+      setStaticHostingMode(true);
+    }
   }, [adminToken]);
 
   const loadOverview = useCallback(async () => {
@@ -418,9 +433,25 @@ export function AdminPage() {
             </p>
           </div>
 
-          {authError && (
-            <div className="p-3 bg-red-50 border border-red-300 text-xs text-red-800">{authError}</div>
-          )}
+          {staticHostingMode ? (
+            <div className="p-4 bg-[#ECE8E0] border border-[#B8B6B0]/60 space-y-3 text-sm text-[#171717]/85">
+              <p>
+                This website is currently running in <strong>static hosting mode</strong>. All public
+                pages, sculptures, murals, concept developments, and partner records are active,
+                while live CMS editing requires the Node.js backend server.
+              </p>
+              <a
+                href="/"
+                className="inline-block text-xs font-semibold uppercase tracking-[0.14em] text-[#1B4D38] underline underline-offset-4"
+              >
+                Return to Website
+              </a>
+            </div>
+          ) : (
+            <>
+              {authError && (
+                <div className="p-3 bg-red-50 border border-red-300 text-xs text-red-800">{authError}</div>
+              )}
 
           {needsFirstRunClaim ? (
             <form onSubmit={handleClaim} className="space-y-4">
@@ -478,6 +509,8 @@ export function AdminPage() {
                 {authLoading ? 'Verifying...' : 'Sign In to Studio CMS'}
               </button>
             </form>
+          )}
+            </>
           )}
         </div>
       </div>
